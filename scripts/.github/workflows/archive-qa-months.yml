@@ -1,0 +1,50 @@
+name: Archive QA evaluations by month
+
+# Runs after every evals.csv upload and saves each month to data/evals-YYYY-MM.csv,
+# so a month stays on the dashboards after it drops out of the weekly export.
+on:
+  push:
+    branches: [main]
+    paths:
+      - evals.csv
+      - scripts/archive_months.py
+      - .github/workflows/archive-qa-months.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: archive-qa-months
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history, so every saved version of evals.csv is available
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install reader for Excel exports
+        run: pip install openpyxl
+
+      - name: Save each month to data/
+        run: python scripts/archive_months.py
+
+      - name: Commit new or fuller monthly files
+        run: |
+          git add data/evals-*.csv
+          if git diff --cached --quiet; then
+            echo "No monthly changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Archive QA evaluations by month"
+          git pull --rebase origin main
+          git push origin HEAD:main
